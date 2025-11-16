@@ -1,0 +1,1658 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Carte Interactive - Édition Premium</title>
+
+    <!-- Leaflet CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <!-- Font Awesome for icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Leaflet Routing Machine CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.css" />
+
+    <style>
+        :root {
+            --panel-bg-rgb: 30, 30, 40;
+            --panel-bg-opacity: 0.85;
+            --panel-blur: 15px;
+            --text-color: #f0f0f0;
+            --primary-color: #0077ff;
+            --secondary-color: #44475a;
+            --border-color: rgba(255, 255, 255, 0.1);
+            --map-controls-bg: rgba(30, 30, 40, 0.8);
+        }
+
+        html, body {
+            height: 100%;
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #121212;
+            color: var(--text-color);
+            overflow: hidden;
+        }
+        #map {
+            height: 100%;
+            width: 100%;
+            z-index: 1;
+        }
+
+        .control-panel {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            bottom: 20px;
+            width: 400px;
+            background: rgba(var(--panel-bg-rgb), var(--panel-bg-opacity));
+            backdrop-filter: blur(var(--panel-blur)) saturate(180%);
+            -webkit-backdrop-filter: blur(var(--panel-blur)) saturate(180%);
+            border-radius: 16px;
+            border: 1px solid var(--border-color);
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+            z-index: 1000;
+            display: flex;
+            flex-direction: column;
+            transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+            overflow: hidden;
+        }
+        .control-panel.collapsed {
+            transform: translateX(-360px);
+        }
+        .toggle-panel-btn {
+            position: absolute;
+            top: 50%;
+            right: -20px;
+            transform: translateY(-50%);
+            background: rgba(var(--panel-bg-rgb), var(--panel-bg-opacity));
+            backdrop-filter: blur(10px);
+            border: 1px solid var(--border-color);
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            color: var(--text-color);
+            transition: all 0.3s ease;
+        }
+        .toggle-panel-btn:hover {
+            background: var(--secondary-color);
+            transform: translateY(-50%) scale(1.1);
+        }
+
+        .panel-header {
+            padding: 20px;
+            text-align: center;
+            border-bottom: 1px solid var(--border-color);
+        }
+        .panel-header h3 {
+            margin: 0;
+            font-weight: 300;
+            font-size: 1.5em;
+            letter-spacing: 1px;
+        }
+
+        .mode-menu {
+            display: flex;
+            justify-content: space-around;
+            padding: 15px;
+            background: rgba(0,0,0,0.2);
+            border-bottom: 1px solid var(--border-color);
+        }
+        .mode-btn {
+            flex: 1;
+            padding: 12px 5px;
+            border: none;
+            background: transparent;
+            color: var(--text-color);
+            cursor: pointer;
+            border-radius: 8px;
+            transition: all 0.3s ease;
+            text-align: center;
+            font-size: 0.9em;
+        }
+        .mode-btn i {
+            display: block;
+            font-size: 1.4em;
+            margin-bottom: 5px;
+        }
+        .mode-btn.active {
+            background: var(--primary-color);
+            color: white;
+            box-shadow: 0 4px 15px 0 rgba(0, 119, 255, 0.4);
+        }
+        .mode-btn:hover:not(.active) {
+            background: var(--secondary-color);
+        }
+
+        .panel-content {
+            flex-grow: 1;
+            padding: 20px;
+            overflow-y: auto;
+            scrollbar-width: thin;
+            scrollbar-color: var(--secondary-color) transparent;
+        }
+        .panel-content::-webkit-scrollbar { width: 6px; }
+        .panel-content::-webkit-scrollbar-track { background: transparent; }
+        .panel-content::-webkit-scrollbar-thumb { background-color: var(--secondary-color); border-radius: 3px; }
+
+        .mode-panel { display: none; }
+        .mode-panel.active { display: block; }
+
+        .app-settings {
+            padding: 15px;
+            background: rgba(0,0,0,0.2);
+            border-bottom: 1px solid var(--border-color);
+        }
+        .settings-group {
+            margin-bottom: 15px;
+        }
+        .settings-group label {
+            display: block;
+            margin-bottom: 5px;
+            font-size: 0.9em;
+            font-weight: 500;
+        }
+        .settings-group select, .settings-group input[type="range"] {
+            width: 100%;
+            padding: 8px;
+            border-radius: 5px;
+            border: 1px solid var(--border-color);
+            background: rgba(255, 255, 255, 0.1);
+            color: var(--text-color);
+        }
+        .settings-group select:focus, .settings-group input[type="range"]:focus {
+            outline: none;
+            border-color: var(--primary-color);
+        }
+        .slider-value {
+            float: right;
+            font-weight: bold;
+        }
+
+        .input-group { margin-bottom: 20px; }
+        .input-group label { display: block; margin-bottom: 8px; font-weight: 500; color: #ccc; }
+        .input-group input, .input-group select {
+            width: 100%;
+            padding: 12px;
+            box-sizing: border-box;
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            background: rgba(255, 255, 255, 0.05);
+            color: var(--text-color);
+            font-size: 1em;
+            transition: all 0.3s ease;
+        }
+        .input-group input:focus, .input-group select:focus {
+            outline: none;
+            border-color: var(--primary-color);
+            box-shadow: 0 0 0 3px rgba(0, 119, 255, 0.2);
+        }
+        .suggestions-container {
+            border: 1px solid var(--border-color);
+            border-top: none;
+            max-height: 180px;
+            overflow-y: auto;
+            background: rgba(var(--panel-bg-rgb), var(--panel-bg-opacity));
+            backdrop-filter: blur(10px);
+            list-style-type: none;
+            padding: 0;
+            margin: 0;
+            border-radius: 0 0 8px 8px;
+        }
+        .suggestion-item { padding: 12px; cursor: pointer; transition: background-color 0.2s ease; }
+        .suggestion-item:hover { background-color: var(--secondary-color); }
+
+        .action-buttons { display: flex; gap: 15px; margin-top: 25px; }
+        .action-buttons button {
+            flex-grow: 1;
+            padding: 12px;
+            border: 1px solid var(--primary-color);
+            border-radius: 8px;
+            color: white;
+            cursor: pointer;
+            font-weight: bold;
+            font-size: 1em;
+            transition: all 0.3s ease;
+            background: transparent;
+        }
+        .btn-primary { background: var(--primary-color); box-shadow: 0 4px 15px 0 rgba(0, 119, 255, 0.3); }
+        .btn-secondary { border-color: var(--secondary-color); color: var(--text-color); }
+        .btn-primary:hover { background: #0056b3; transform: translateY(-2px); box-shadow: 0 6px 20px 0 rgba(0, 119, 255, 0.4); }
+        .btn-secondary:hover { background: var(--secondary-color); transform: translateY(-2px); }
+        .popup-action { margin-top: 10px; display: flex; gap: 6px; justify-content: center; }
+        .popup-action button { padding: 8px 10px; border-radius: 6px; border: none; cursor: pointer; }
+
+        #route-results, #distance-result, #address-info, #info-panel, #geolocation-info {
+            margin-top: 20px;
+            padding: 15px;
+            background: rgba(0,0,0,0.2);
+            border-radius: 8px;
+            border: 1px solid var(--border-color);
+        }
+        #info-panel h4 {
+            margin-top: 0;
+            border-bottom: 1px solid var(--border-color);
+            padding-bottom: 10px;
+            color: var(--primary-color);
+        }
+        .result-item {
+            background: var(--secondary-color);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            padding: 15px;
+            margin-bottom: 10px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        .result-item:hover { background: rgba(0, 119, 255, 0.2); border-color: var(--primary-color); }
+        .result-item.active {
+            background: var(--primary-color);
+            border-color: var(--primary-color);
+            box-shadow: 0 4px 15px 0 rgba(0, 119, 255, 0.4);
+        }
+        .result-item h4 { margin: 0 0 5px 0; }
+        .result-item p { margin: 0; font-size: 0.9em; color: #ddd; }
+        
+        .click-mode-selector {
+            display: flex;
+            gap: 15px;
+            margin-bottom: 20px;
+            padding: 15px;
+            background: rgba(0,0,0,0.2);
+            border-radius: 8px;
+        }
+        .click-mode-selector label {
+            display: flex;
+            align-items: center;
+            cursor: pointer;
+            font-size: 0.9em;
+        }
+        .click-mode-selector input[type="radio"] { margin-right: 8px; }
+
+        .leaflet-control-container .leaflet-top.leaflet-left {
+            top: 20px;
+            left: 440px;
+        }
+        .leaflet-control-container .leaflet-top.leaflet-right {
+            top: 20px;
+            right: 20px;
+        }
+        .leaflet-control-zoom a {
+            background-color: var(--map-controls-bg) !important;
+            color: var(--text-color) !important;
+            border: 1px solid var(--border-color) !important;
+            backdrop-filter: blur(10px);
+        }
+        .leaflet-control-layers {
+            background-color: var(--map-controls-bg) !important;
+            border: 1px solid var(--border-color) !important;
+            color: var(--text-color) !important;
+            backdrop-filter: blur(10px);
+        }
+        .leaflet-control-layers-toggle {
+            background-color: var(--map-controls-bg) !important;
+        }
+        .leaflet-control-attribution {
+            background-color: var(--map-controls-bg) !important;
+            color: var(--text-color) !important;
+            backdrop-filter: blur(10px);
+        }
+        .leaflet-routing-container {
+            background-color: var(--map-controls-bg) !important;
+            color: var(--text-color) !important;
+            border: 1px solid var(--border-color) !important;
+            backdrop-filter: blur(10px);
+        }
+        .leaflet-routing-container h3 {
+            color: var(--text-color) !important;
+        }
+        .leaflet-routing-alt, .leaflet-routing-geocoders input {
+            background-color: rgba(255, 255, 255, 0.1) !important;
+            color: var(--text-color) !important;
+            border: 1px solid var(--border-color) !important;
+        }
+
+        .search-container {
+            position: absolute;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 400px;
+            z-index: 1000;
+        }
+        .search-box {
+            width: 100%;
+            padding: 12px 20px;
+            border-radius: 24px;
+            border: 1px solid var(--border-color);
+            background: rgba(var(--panel-bg-rgb), var(--panel-bg-opacity));
+            backdrop-filter: blur(var(--panel-blur));
+            color: var(--text-color);
+            font-size: 1em;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+            transition: all 0.3s ease;
+        }
+        .search-box:focus {
+            outline: none;
+            box-shadow: 0 4px 20px rgba(0, 119, 255, 0.3);
+            border-color: var(--primary-color);
+        }
+
+        .custom-marker {
+            background-color: var(--primary-color);
+            border: 3px solid white;
+            border-radius: 50%;
+            width: 20px;
+            height: 20px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
+        }
+        .start-marker {
+            background-color: #4CAF50;
+        }
+        .end-marker {
+            background-color: #F44336;
+        }
+        .geolocation-marker {
+            background-color: #FF9800;
+            border: 3px solid white;
+            border-radius: 50%;
+            width: 16px;
+            height: 16px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
+        }
+
+        .route-option {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            padding: 12px;
+            margin-bottom: 10px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        .route-option:hover {
+            background: rgba(0, 119, 255, 0.1);
+            border-color: var(--primary-color);
+        }
+        .route-option.active {
+            background: rgba(0, 119, 255, 0.2);
+            border-color: var(--primary-color);
+        }
+        .route-summary {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 8px;
+        }
+        .route-details {
+            font-size: 0.9em;
+            color: #ccc;
+        }
+
+        .click-popup { max-width: 260px; }
+        .click-popup h5 { margin: 0 0 8px 0; font-size: 0.95em; }
+        .popup-btn { padding: 6px 10px; border-radius: 6px; border: none; cursor: pointer; font-weight: 600; }
+        .popup-btn.primary { background: var(--primary-color); color: white; }
+        .popup-btn.secondary { background: var(--secondary-color); color: white; }
+        .popup-btn.ghost { background: transparent; border: 1px solid var(--border-color); color: var(--text-color); }
+
+        .temp-message {
+            position: fixed;
+            top: 100px;
+            right: 20px;
+            padding: 12px 20px;
+            border-radius: 8px;
+            color: white;
+            font-weight: 500;
+            z-index: 10000;
+            max-width: 300px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+            transform: translateX(400px);
+            transition: transform 0.3s ease;
+        }
+        .temp-message.success { background: #4CAF50; }
+        .temp-message.error { background: #F44336; }
+        .temp-message.info { background: #0077ff; }
+        .temp-message.warning { background: #FF9800; }
+
+        .accuracy-circle {
+            stroke: true;
+            color: '#0077ff';
+            weight: 2;
+            opacity: 0.3;
+            fillColor: '#0077ff';
+            fillOpacity: 0.1;
+        }
+
+        @media (max-width: 768px) {
+            .control-panel {
+                width: 90%;
+                left: 5%;
+                right: 5%;
+                bottom: 10px;
+            }
+            .control-panel.collapsed {
+                transform: translateX(-100%);
+            }
+            .search-container {
+                width: 90%;
+            }
+            .leaflet-control-container .leaflet-top.leaflet-left {
+                left: 5%;
+                top: 70px;
+            }
+            .temp-message {
+                right: 5%;
+                left: 5%;
+                max-width: none;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="map"></div>
+
+    <div class="search-container">
+        <input type="text" class="search-box" id="global-search" placeholder="Rechercher un lieu, une adresse...">
+        <ul id="global-suggestions" class="suggestions-container" style="display:none;"></ul>
+    </div>
+
+    <div id="control-panel" class="control-panel">
+        <div class="toggle-panel-btn" onclick="togglePanel()">
+            <i class="fas fa-chevron-left" id="toggle-icon"></i>
+        </div>
+
+        <div class="panel-header">
+            <h3><i class="fas fa-map-marked-alt"></i> Carte Premium</h3>
+        </div>
+
+        <div class="mode-menu">
+            <button class="mode-btn active" data-mode="route" onclick="switchMode('route')">
+                <i class="fas fa-route"></i> Itinéraire
+            </button>
+            <button class="mode-btn" data-mode="address" onclick="switchMode('address')">
+                <i class="fas fa-map-marker-alt"></i> Adresse
+            </button>
+            <button class="mode-btn" data-mode="distance" onclick="switchMode('distance')">
+                <i class="fas fa-ruler"></i> Distance
+            </button>
+            <button class="mode-btn" data-mode="geolocation" onclick="switchMode('geolocation')">
+                <i class="fas fa-satellite"></i> Géoloc
+            </button>
+            <button class="mode-btn" data-mode="place" onclick="switchMode('place')">
+                <i class="fas fa-info-circle"></i> Lieu
+            </button>
+            <button class="mode-btn" data-mode="parametres" onclick="switchMode('parametres')">
+                <i class="fas fa-cog"></i> Paramètres
+            </button>
+        </div>
+
+        <div class="panel-content">
+            <div id="parametres-panel" class="mode-panel">
+                <div class="settings-group">
+                    <label for="lang-select"><i class="fas fa-language"></i> Langue</label>
+                    <select id="lang-select" onchange="applyLanguage(this.value)">
+                        <option value="fr" selected>Français</option>
+                        <option value="en">English</option>
+                    </select>
+                </div>
+                <div class="settings-group">
+                    <label for="theme-select"><i class="fas fa-palette"></i> Thème</label>
+                    <select id="theme-select" onchange="applyTheme(this.value)">
+                        <option value="dark">Sombre</option>
+                        <option value="light">Clair</option>
+                        <option value="blue">Bleuté</option>
+                    </select>
+                </div>
+                <div class="settings-group">
+                    <label for="opacity-slider"><i class="fas fa-adjust"></i> Transparence <span class="slider-value" id="opacity-value">85%</span></label>
+                    <input type="range" id="opacity-slider" min="50" max="100" value="85" oninput="updateOpacity(this.value)">
+                </div>
+                <div class="settings-group">
+                    <label for="blur-slider"><i class="fas fa-eye-dropper"></i> Flou <span class="slider-value" id="blur-value">15px</span></label>
+                    <input type="range" id="blur-slider" min="0" max="30" value="15" oninput="updateBlur(this.value)">
+                </div>
+            </div>
+
+            <div id="route-panel" class="mode-panel active">
+                <div class="input-group">
+                    <label for="transport-mode">Mode de transport</label>
+                    <select id="transport-mode">
+                        <option value="driving">Voiture</option>
+                        <option value="walking">À pied</option>
+                        <option value="cycling">Vélo</option>
+                    </select>
+                </div>
+                <div class="click-mode-selector">
+                    <label><input type="radio" name="clickMode" value="start" checked> Prochain clic = Départ</label>
+                    <label><input type="radio" name="clickMode" value="end"> Prochain clic = Arrivée</label>
+                </div>
+                <div class="input-group">
+                    <label for="start-input">Point de Départ</label>
+                    <input type="text" id="start-input" placeholder="Entrez une adresse ou cliquez sur la carte">
+                    <ul id="start-suggestions" class="suggestions-container" style="display:none;"></ul>
+                </div>
+                <div class="input-group">
+                    <label for="end-input">Point d'Arrivée</label>
+                    <input type="text" id="end-input" placeholder="Entrez une adresse ou cliquez sur la carte">
+                    <ul id="end-suggestions" class="suggestions-container" style="display:none;"></ul>
+                </div>
+                <div class="action-buttons">
+                    <button class="btn-primary" onclick="calculateRoute()"><i class="fas fa-route"></i> Calculer</button>
+                    <button class="btn-secondary" onclick="clearAll()"><i class="fas fa-trash-alt"></i> Effacer</button>
+                </div>
+                <div id="route-results"></div>
+            </div>
+
+            <div id="address-panel" class="mode-panel">
+                 <div class="input-group">
+                    <label for="address-single-input">Rechercher une Adresse</label>
+                    <input type="text" id="address-single-input" placeholder="Ex: Tour Eiffel, Paris">
+                    <ul id="address-suggestions" class="suggestions-container" style="display:none;"></ul>
+                </div>
+                <div id="address-info"></div>
+            </div>
+
+            <div id="distance-panel" class="mode-panel">
+                <div class="input-group">
+                    <label for="dist-start-input">Point A</label>
+                    <input type="text" id="dist-start-input" placeholder="Cliquez sur la carte ou cherchez">
+                    <ul id="dist-start-suggestions" class="suggestions-container" style="display:none;"></ul>
+                </div>
+                <div class="input-group">
+                    <label for="dist-end-input">Point B</label>
+                    <input type="text" id="dist-end-input" placeholder="Cliquez sur la carte ou cherchez">
+                    <ul id="dist-end-suggestions" class="suggestions-container" style="display:none;"></ul>
+                </div>
+                <div class="action-buttons">
+                    <button class="btn-primary" onclick="calculateDistance()"><i class="fas fa-ruler"></i> Calculer</button>
+                    <button class="btn-secondary" onclick="clearAll()"><i class="fas fa-trash-alt"></i> Effacer</button>
+                </div>
+                <div id="distance-result"></div>
+            </div>
+
+            <div id="geolocation-panel" class="mode-panel">
+                <div class="input-group">
+                    <p>Activez la géolocalisation pour suivre votre position en temps réel et visualiser votre parcours.</p>
+                    <div class="settings-group">
+                        <label for="geolocation-mode"><i class="fas fa-crosshairs"></i> Mode de précision</label>
+                        <select id="geolocation-mode" onchange="changeGeolocationMode(this.value)">
+                            <option value="high">Haute précision (GPS)</option>
+                            <option value="balanced">Équilibré</option>
+                            <option value="low">Faible précision (économise la batterie)</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="action-buttons">
+                    <button class="btn-primary" onclick="startGeolocation()" id="start-geolocation-btn">
+                        <i class="fas fa-location-arrow"></i> Démarrer la géolocalisation
+                    </button>
+                    <button class="btn-secondary" onclick="stopGeolocation()" id="stop-geolocation-btn" disabled>
+                        <i class="fas fa-stop"></i> Arrêter la géolocalisation
+                    </button>
+                </div>
+                <div class="action-buttons">
+                    <button class="btn-secondary" onclick="clearGeolocationTrack()">
+                        <i class="fas fa-trash-alt"></i> Effacer le tracé
+                    </button>
+                    <button class="btn-secondary" onclick="useCurrentLocation()">
+                        <i class="fas fa-map-marker-alt"></i> Utiliser ma position
+                    </button>
+                </div>
+                <div id="geolocation-info">
+                    <p><i class="fas fa-info-circle"></i> La géolocalisation nécessite votre autorisation.</p>
+                </div>
+            </div>
+
+            <div id="place-panel" class="mode-panel">
+                <p>Cliquez sur un endroit de la carte pour obtenir des informations détaillées sur ce lieu.</p>
+                <div id="info-panel" style="display: none;"></div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.js"></script>
+
+    <script>
+        let map;
+        let startMarker, endMarker, addressMarker, distStartMarker, distEndMarker;
+        let routeLayer, distanceLine;
+        let startPoint, endPoint, addressPoint, distStartPoint, distEndPoint;
+        let currentMode = 'route';
+        let currentClickMode = 'start';
+        let routingControl = null;
+        let currentPlaceInfoMarker = null;
+        let tempMarkers = [];
+        let clickProcessing = false;
+
+        let geolocationWatchId = null;
+        let geolocationTrack = [];
+        let geolocationPolyline = null;
+        let geolocationMarker = null;
+        let accuracyCircle = null;
+        let currentGeolocationMode = 'high';
+
+        let currentPopupData = null;
+
+        const themes = {
+            dark: { '--panel-bg-rgb': '30, 30, 40', '--text-color': '#f0f0f0', '--primary-color': '#0077ff', '--secondary-color': '#44475a', '--map-controls-bg': 'rgba(30, 30, 40, 0.8)' },
+            light: { '--panel-bg-rgb': '240, 240, 240', '--text-color': '#121212', '--primary-color': '#0056b3', '--secondary-color': '#dee2e6', '--map-controls-bg': 'rgba(240, 240, 240, 0.8)' },
+            blue: { '--panel-bg-rgb': '20, 50, 90', '--text-color': '#e0e8f5', '--primary-color': '#4da6ff', '--secondary-color': '#2c5f8c', '--map-controls-bg': 'rgba(20, 50, 90, 0.8)' }
+        };
+        
+        function applyLanguage(lang) {
+            showTempMessage(`Langue changée: ${lang}`, 'info');
+        }
+
+        function applyTheme(themeName) {
+            const theme = themes[themeName];
+            if (!theme) return;
+            for (const property in theme) {
+                document.documentElement.style.setProperty(property, theme[property]);
+            }
+        }
+        
+        function updateOpacity(value) {
+            document.getElementById('opacity-value').innerText = value + '%';
+            document.documentElement.style.setProperty('--panel-bg-opacity', value / 100);
+        }
+        
+        function updateBlur(value) {
+            document.getElementById('blur-value').innerText = value + 'px';
+            document.documentElement.style.setProperty('--panel-blur', value + 'px');
+        }
+
+        function showTempMessage(message, type = 'info') {
+            const messageDiv = document.createElement('div');
+            messageDiv.className = `temp-message ${type}`;
+            messageDiv.textContent = message;
+            document.body.appendChild(messageDiv);
+            
+            setTimeout(() => {
+                messageDiv.style.transform = 'translateX(0)';
+            }, 100);
+            
+            setTimeout(() => {
+                messageDiv.style.transform = 'translateX(400px)';
+                setTimeout(() => {
+                    if (messageDiv.parentNode) {
+                        messageDiv.parentNode.removeChild(messageDiv);
+                    }
+                }, 300);
+            }, 3000);
+        }
+
+        function escapeHtml(str) {
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+
+        function clearTempMarkers() {
+            tempMarkers.forEach(m => { if (m && map.hasLayer(m)) map.removeLayer(m); });
+            tempMarkers = [];
+        }
+
+        function togglePanel() {
+            const panel = document.getElementById('control-panel');
+            const icon = document.getElementById('toggle-icon');
+            panel.classList.toggle('collapsed');
+            icon.className = panel.classList.contains('collapsed') ? 'fas fa-chevron-right' : 'fas fa-chevron-left';
+        }
+
+        function switchMode(mode) {
+            currentMode = mode;
+            
+            document.querySelectorAll('.mode-btn').forEach(btn => btn.classList.remove('active'));
+            document.querySelector(`[data-mode="${mode}"]`).classList.add('active');
+            
+            document.querySelectorAll('.mode-panel').forEach(panel => panel.classList.remove('active'));
+            document.getElementById(`${mode}-panel`).classList.add('active');
+            
+            let message = '';
+            switch(mode) {
+                case 'route': message = 'Mode Itinéraire: Cliquez sur la carte pour définir le départ et l\'arrivée'; break;
+                case 'address': message = 'Mode Adresse: Cliquez sur la carte pour sélectionner une adresse'; break;
+                case 'distance': message = 'Mode Distance: Cliquez sur la carte pour définir les points A et B'; break;
+                case 'geolocation': message = 'Mode Géolocalisation: Activez le suivi de position en temps réel'; break;
+                case 'place': message = 'Mode Lieu: Cliquez sur la carte pour obtenir des informations détaillées'; break;
+            }
+            if (message) showTempMessage(message, 'info');
+        }
+        
+        function setPoint(type, data) {
+            const coords = [data.lat, data.lon];
+            const name = data.display_name;
+            let marker, point, inputId;
+            
+            switch(type) {
+                case 'start': marker = startMarker; point = startPoint; inputId = 'start-input'; break;
+                case 'end': marker = endMarker; point = endPoint; inputId = 'end-input'; break;
+                case 'address': marker = addressMarker; point = addressPoint; inputId = 'address-single-input'; break;
+                case 'dist-start': marker = distStartMarker; point = distStartPoint; inputId = 'dist-start-input'; break;
+                case 'dist-end': marker = distEndMarker; point = distEndPoint; inputId = 'dist-end-input'; break;
+            }
+
+            if (marker) map.removeLayer(marker);
+            
+            let markerClass = 'custom-marker';
+            let markerColor = '#0077ff';
+            if (type === 'start') { markerClass += ' start-marker'; markerColor = '#4CAF50'; }
+            if (type === 'end') { markerClass += ' end-marker'; markerColor = '#F44336'; }
+            
+            const customIcon = L.divIcon({
+                className: markerClass,
+                iconSize: [20, 20],
+                html: `<div style="background-color: ${markerColor}; width: 20px; height: 20px; border-radius: 50%; border: 3px solid white; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);"></div>`
+            });
+            
+            marker = L.marker(coords, { icon: customIcon, riseOnHover: true }).addTo(map);
+            
+            marker.bindPopup(`
+                <div style="text-align: center;">
+                    <strong>${escapeHtml(name)}</strong><br>
+                    <small>${type === 'start' ? 'Point de départ' : type === 'end' ? 'Point d\'arrivée' : 'Adresse'}</small>
+                </div>
+            `);
+
+            switch(type) {
+                case 'start': startMarker = marker; startPoint = {coords, name}; break;
+                case 'end': endMarker = marker; endPoint = {coords, name}; break;
+                case 'address': addressMarker = marker; addressPoint = {coords, name}; updateAddressInfo(); break;
+                case 'dist-start': distStartMarker = marker; distStartPoint = {coords, name}; break;
+                case 'dist-end': distEndMarker = marker; distEndPoint = {coords, name}; break;
+            }
+
+            const inputElement = document.getElementById(inputId);
+            if (inputElement) {
+                inputElement.value = name;
+                inputElement.style.borderColor = 'var(--primary-color)';
+                inputElement.style.boxShadow = '0 0 0 3px rgba(0, 119, 255, 0.2)';
+                setTimeout(() => {
+                    inputElement.style.borderColor = '';
+                    inputElement.style.boxShadow = '';
+                }, 2000);
+            }
+            
+            map.setView(coords, 15, { animate: true, duration: 1 });
+            
+            showTempMessage(`${type === 'start' ? 'Point de départ' : type === 'end' ? 'Point d\'arrivée' : 'Adresse'} défini avec succès!`, 'success');
+        }
+
+        function onMapClick(e) {
+            if (clickProcessing) return;
+            clickProcessing = true;
+            
+            const lat = e.latlng.lat;
+            const lon = e.latlng.lng;
+
+            if (currentMode === 'place') {
+                showTempMessage('Recherche des informations...', 'info');
+                getPlaceInfo(e.latlng);
+                clickProcessing = false;
+                return;
+            }
+
+            map.closePopup();
+
+            fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lon}&addressdetails=1`)
+                .then(response => response.json())
+                .then(data => {
+                    const displayName = data.display_name || `Lat: ${lat.toFixed(5)}, Lon: ${lon.toFixed(5)}`;
+                    const pointData = { lat: lat, lon: lon, display_name: displayName };
+                    showClickOptions(currentMode, pointData, e.latlng);
+                    clickProcessing = false;
+                })
+                .catch(error => {
+                    console.error('Erreur de géocodage inverse:', error);
+                    const pointData = { lat: lat, lon: lon, display_name: `Lat: ${lat.toFixed(5)}, Lon: ${lon.toFixed(5)}` };
+                    showClickOptions(currentMode, pointData, e.latlng);
+                    clickProcessing = false;
+                });
+        }
+
+        function showClickOptions(mode, pointData, latlng) {
+            const popupContainer = L.DomUtil.create('div', 'click-popup');
+            
+            const title = L.DomUtil.create('h5', '', popupContainer);
+            title.textContent = pointData.display_name.length > 100 
+                ? pointData.display_name.substring(0, 100) + '...' 
+                : pointData.display_name;
+
+            currentPopupData = pointData;
+
+            if (mode === 'route') {
+                const actionDiv = L.DomUtil.create('div', 'popup-action', popupContainer);
+                
+                const startBtn = L.DomUtil.create('button', 'popup-btn primary', actionDiv);
+                startBtn.textContent = 'Définir comme départ';
+                startBtn.onclick = function() {
+                    setPoint('start', currentPopupData);
+                    map.closePopup();
+                };
+
+                const endBtn = L.DomUtil.create('button', 'popup-btn secondary', actionDiv);
+                endBtn.textContent = 'Définir comme arrivée';
+                endBtn.onclick = function() {
+                    setPoint('end', currentPopupData);
+                    map.closePopup();
+                };
+
+                const cancelDiv = L.DomUtil.create('div', '', popupContainer);
+                cancelDiv.style.textAlign = 'center';
+                cancelDiv.style.marginTop = '8px';
+                
+                const cancelBtn = L.DomUtil.create('button', 'popup-btn ghost', cancelDiv);
+                cancelBtn.textContent = 'Annuler';
+                cancelBtn.onclick = function() {
+                    map.closePopup();
+                };
+
+            } else if (mode === 'distance') {
+                const actionDiv = L.DomUtil.create('div', 'popup-action', popupContainer);
+                
+                const aBtn = L.DomUtil.create('button', 'popup-btn primary', actionDiv);
+                aBtn.textContent = 'Définir comme A';
+                aBtn.onclick = function() {
+                    setPoint('dist-start', currentPopupData);
+                    map.closePopup();
+                };
+
+                const bBtn = L.DomUtil.create('button', 'popup-btn secondary', actionDiv);
+                bBtn.textContent = 'Définir comme B';
+                bBtn.onclick = function() {
+                    setPoint('dist-end', currentPopupData);
+                    map.closePopup();
+                };
+
+                const cancelDiv = L.DomUtil.create('div', '', popupContainer);
+                cancelDiv.style.textAlign = 'center';
+                cancelDiv.style.marginTop = '8px';
+                
+                const cancelBtn = L.DomUtil.create('button', 'popup-btn ghost', cancelDiv);
+                cancelBtn.textContent = 'Annuler';
+                cancelBtn.onclick = function() {
+                    map.closePopup();
+                };
+
+            } else if (mode === 'address') {
+                const actionDiv = L.DomUtil.create('div', '', popupContainer);
+                actionDiv.style.textAlign = 'center';
+                actionDiv.style.marginTop = '8px';
+                
+                const addressBtn = L.DomUtil.create('button', 'popup-btn primary', actionDiv);
+                addressBtn.textContent = 'Définir comme adresse';
+                addressBtn.onclick = function() {
+                    setPoint('address', currentPopupData);
+                    map.closePopup();
+                };
+
+                const cancelBtn = L.DomUtil.create('button', 'popup-btn ghost', actionDiv);
+                cancelBtn.textContent = 'Annuler';
+                cancelBtn.onclick = function() {
+                    map.closePopup();
+                };
+            }
+
+            L.popup()
+                .setLatLng(latlng)
+                .setContent(popupContainer)
+                .openOn(map);
+        }
+        
+        function setupAutocomplete(inputId, suggestionsId, onSelectCallback) {
+            const input = document.getElementById(inputId);
+            const suggestionsContainer = document.getElementById(suggestionsId);
+            let debounceTimer;
+
+            input.addEventListener('input', function() {
+                const query = this.value;
+                clearTimeout(debounceTimer);
+                if (query.length < 3) { suggestionsContainer.style.display = 'none'; return; }
+
+                debounceTimer = setTimeout(() => {
+                    fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&addressdetails=1&limit=5`)
+                        .then(response => response.json())
+                        .then(data => {
+                            suggestionsContainer.innerHTML = '';
+                            if (data.length > 0) {
+                                data.forEach(item => {
+                                    const li = document.createElement('li');
+                                    li.className = 'suggestion-item';
+                                    li.textContent = item.display_name;
+                                    li.addEventListener('click', () => {
+                                        input.value = item.display_name;
+                                        suggestionsContainer.style.display = 'none';
+                                        onSelectCallback(item);
+                                    });
+                                    suggestionsContainer.appendChild(li);
+                                });
+                                suggestionsContainer.style.display = 'block';
+                            } else {
+                                suggestionsContainer.style.display = 'none';
+                            }
+                        })
+                        .catch(error => console.error('Erreur de recherche:', error));
+                }, 300);
+            });
+
+            document.addEventListener('click', function(e) {
+                if (!input.contains(e.target) && !suggestionsContainer.contains(e.target)) {
+                    suggestionsContainer.style.display = 'none';
+                }
+            });
+        }
+        
+        function handleGlobalSearch(data) {
+            map.setView([data.lat, data.lon], 15);
+            
+            if (addressMarker) map.removeLayer(addressMarker);
+            addressMarker = L.marker([data.lat, data.lon]).addTo(map)
+                .bindPopup(data.display_name)
+                .openPopup();
+            
+            document.getElementById('global-search').value = data.display_name;
+            document.getElementById('global-suggestions').style.display = 'none';
+            
+            showTempMessage('Lieu trouvé et marqué sur la carte!', 'success');
+        }
+
+        // AMÉLIORATION DE LA GÉOLOCALISATION
+        function changeGeolocationMode(mode) {
+            currentGeolocationMode = mode;
+            if (geolocationWatchId) {
+                stopGeolocation();
+                startGeolocation();
+            }
+        }
+
+        function getGeolocationOptions() {
+            switch(currentGeolocationMode) {
+                case 'high':
+                    return {
+                        enableHighAccuracy: true,
+                        timeout: 10000,
+                        maximumAge: 0
+                    };
+                case 'balanced':
+                    return {
+                        enableHighAccuracy: false,
+                        timeout: 15000,
+                        maximumAge: 30000
+                    };
+                case 'low':
+                    return {
+                        enableHighAccuracy: false,
+                        timeout: 20000,
+                        maximumAge: 60000
+                    };
+                default:
+                    return {
+                        enableHighAccuracy: true,
+                        timeout: 10000,
+                        maximumAge: 0
+                    };
+            }
+        }
+
+        function startGeolocation() {
+            if (!navigator.geolocation) {
+                showTempMessage('La géolocalisation n\'est pas supportée par votre navigateur', 'error');
+                return;
+            }
+
+            document.getElementById('start-geolocation-btn').disabled = true;
+            document.getElementById('stop-geolocation-btn').disabled = false;
+
+            const options = getGeolocationOptions();
+
+            showTempMessage('Recherche de votre position avec haute précision...', 'info');
+
+            geolocationWatchId = navigator.geolocation.watchPosition(
+                function(position) {
+                    const lat = position.coords.latitude;
+                    const lon = position.coords.longitude;
+                    const accuracy = position.coords.accuracy;
+
+                    geolocationTrack.push([lat, lon]);
+                    updateGeolocationMarker(lat, lon, accuracy);
+                    updateGeolocationTrack();
+                    
+                    if (geolocationTrack.length === 1) {
+                        map.setView([lat, lon], 16);
+                    }
+                    
+                    updateGeolocationInfo(lat, lon, accuracy);
+                },
+                function(error) {
+                    let errorMessage = 'Erreur de géolocalisation: ';
+                    switch(error.code) {
+                        case error.PERMISSION_DENIED: 
+                            errorMessage += 'Accès refusé. Autorisez la géolocalisation dans les paramètres de votre navigateur.'; 
+                            break;
+                        case error.POSITION_UNAVAILABLE: 
+                            errorMessage += 'Position indisponible. Vérifiez votre connexion Internet et GPS.'; 
+                            break;
+                        case error.TIMEOUT: 
+                            errorMessage += 'Temps écoulé. Réessayez.'; 
+                            break;
+                        default: 
+                            errorMessage += 'Erreur inconnue.'; 
+                            break;
+                    }
+                    showTempMessage(errorMessage, 'error');
+                    stopGeolocation();
+                },
+                options
+            );
+        }
+
+        function updateGeolocationMarker(lat, lon, accuracy) {
+            if (geolocationMarker) {
+                map.removeLayer(geolocationMarker);
+            }
+            if (accuracyCircle) {
+                map.removeLayer(accuracyCircle);
+            }
+            
+            const geolocationIcon = L.divIcon({
+                className: 'geolocation-marker',
+                html: '<div style="background-color: #FF9800; width: 16px; height: 16px; border-radius: 50%; border: 3px solid white; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);"></div>',
+                iconSize: [16, 16]
+            });
+            
+            geolocationMarker = L.marker([lat, lon], { icon: geolocationIcon }).addTo(map);
+
+            // Ajouter un cercle de précision
+            accuracyCircle = L.circle([lat, lon], {
+                radius: accuracy,
+                color: '#FF9800',
+                fillColor: '#FF9800',
+                fillOpacity: 0.1,
+                weight: 2
+            }).addTo(map);
+
+            // Obtenir l'adresse exacte via reverse geocoding
+            fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lon}&addressdetails=1&zoom=18`)
+                .then(response => response.json())
+                .then(data => {
+                    const address = data.display_name || 'Adresse non disponible';
+                    geolocationMarker.bindPopup(`
+                        <div style="text-align: center;">
+                            <strong>📍 Votre position actuelle</strong><br>
+                            <small>${escapeHtml(address)}</small><br>
+                            <small style="color: #FF9800;">Précision: ${accuracy.toFixed(0)} mètres</small>
+                        </div>
+                    `).openPopup();
+                })
+                .catch(error => {
+                    console.error('Erreur de reverse geocoding:', error);
+                    geolocationMarker.bindPopup(`
+                        <div style="text-align: center;">
+                            <strong>📍 Votre position actuelle</strong><br>
+                            <small>Lat: ${lat.toFixed(6)}, Lon: ${lon.toFixed(6)}</small><br>
+                            <small style="color: #FF9800;">Précision: ${accuracy.toFixed(0)} mètres</small>
+                        </div>
+                    `).openPopup();
+                });
+        }
+
+        function updateGeolocationTrack() {
+            if (geolocationPolyline) {
+                map.removeLayer(geolocationPolyline);
+            }
+            
+            if (geolocationTrack.length > 1) {
+                geolocationPolyline = L.polyline(geolocationTrack, {
+                    color: '#FF9800',
+                    weight: 4,
+                    opacity: 0.7,
+                    smoothFactor: 1
+                }).addTo(map);
+            }
+        }
+
+        function updateGeolocationInfo(lat, lon, accuracy) {
+            // Obtenir l'adresse pour l'affichage dans le panneau
+            fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lon}&addressdetails=1`)
+                .then(response => response.json())
+                .then(data => {
+                    const address = data.display_name || 'Adresse non disponible';
+                    const infoDiv = document.getElementById('geolocation-info');
+                    infoDiv.innerHTML = `
+                        <h4><i class="fas fa-satellite"></i> Informations de géolocalisation</h4>
+                        <p><strong>Adresse:</strong> ${address}</p>
+                        <p><strong>Latitude:</strong> ${lat.toFixed(6)}</p>
+                        <p><strong>Longitude:</strong> ${lon.toFixed(6)}</p>
+                        <p><strong>Précision:</strong> ${accuracy.toFixed(0)} mètres</p>
+                        <p><strong>Mode:</strong> ${getGeolocationModeName(currentGeolocationMode)}</p>
+                        <p><strong>Points enregistrés:</strong> ${geolocationTrack.length}</p>
+                        <p><strong>Distance parcourue:</strong> ${calculateTrackDistance().toFixed(2)} mètres</p>
+                    `;
+                })
+                .catch(error => {
+                    const infoDiv = document.getElementById('geolocation-info');
+                    infoDiv.innerHTML = `
+                        <h4><i class="fas fa-satellite"></i> Informations de géolocalisation</h4>
+                        <p><strong>Latitude:</strong> ${lat.toFixed(6)}</p>
+                        <p><strong>Longitude:</strong> ${lon.toFixed(6)}</p>
+                        <p><strong>Précision:</strong> ${accuracy.toFixed(0)} mètres</p>
+                        <p><strong>Mode:</strong> ${getGeolocationModeName(currentGeolocationMode)}</p>
+                        <p><strong>Points enregistrés:</strong> ${geolocationTrack.length}</p>
+                        <p><strong>Distance parcourue:</strong> ${calculateTrackDistance().toFixed(2)} mètres</p>
+                    `;
+                });
+        }
+
+        function getGeolocationModeName(mode) {
+            switch(mode) {
+                case 'high': return 'Haute précision (GPS)';
+                case 'balanced': return 'Équilibré';
+                case 'low': return 'Faible précision';
+                default: return mode;
+            }
+        }
+
+        function calculateTrackDistance() {
+            let totalDistance = 0;
+            for (let i = 1; i < geolocationTrack.length; i++) {
+                const prev = geolocationTrack[i-1];
+                const curr = geolocationTrack[i];
+                totalDistance += map.distance(prev, curr);
+            }
+            return totalDistance;
+        }
+
+        function stopGeolocation() {
+            if (geolocationWatchId) {
+                navigator.geolocation.clearWatch(geolocationWatchId);
+                geolocationWatchId = null;
+            }
+            
+            document.getElementById('start-geolocation-btn').disabled = false;
+            document.getElementById('stop-geolocation-btn').disabled = true;
+            
+            showTempMessage('Géolocalisation arrêtée', 'info');
+        }
+
+        function clearGeolocationTrack() {
+            stopGeolocation();
+            
+            if (geolocationMarker) {
+                map.removeLayer(geolocationMarker);
+                geolocationMarker = null;
+            }
+            if (geolocationPolyline) {
+                map.removeLayer(geolocationPolyline);
+                geolocationPolyline = null;
+            }
+            if (accuracyCircle) {
+                map.removeLayer(accuracyCircle);
+                accuracyCircle = null;
+            }
+            
+            geolocationTrack = [];
+            
+            document.getElementById('geolocation-info').innerHTML = '<p><i class="fas fa-info-circle"></i> La géolocalisation nécessite votre autorisation.</p>';
+            
+            showTempMessage('Tracé de géolocalisation effacé', 'info');
+        }
+
+        function useCurrentLocation() {
+            if (!navigator.geolocation) {
+                showTempMessage('La géolocalisation n\'est pas supportée par votre navigateur', 'error');
+                return;
+            }
+
+            showTempMessage('Recherche de votre position actuelle...', 'info');
+
+            navigator.geolocation.getCurrentPosition(
+                function(position) {
+                    const lat = position.coords.latitude;
+                    const lon = position.coords.longitude;
+                    const accuracy = position.coords.accuracy;
+                    
+                    map.setView([lat, lon], 16);
+                    
+                    // Obtenir l'adresse exacte
+                    fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lon}&addressdetails=1`)
+                        .then(response => response.json())
+                        .then(data => {
+                            const address = data.display_name || `Position actuelle (${lat.toFixed(6)}, ${lon.toFixed(6)})`;
+                            const pointData = {
+                                lat: lat,
+                                lon: lon,
+                                display_name: address
+                            };
+                            
+                            if (currentMode === 'route') {
+                                if (currentClickMode === 'start') {
+                                    setPoint('start', pointData);
+                                } else {
+                                    setPoint('end', pointData);
+                                }
+                            } else if (currentMode === 'distance') {
+                                if (currentClickMode === 'start') {
+                                    setPoint('dist-start', pointData);
+                                } else {
+                                    setPoint('dist-end', pointData);
+                                }
+                            } else if (currentMode === 'address') {
+                                setPoint('address', pointData);
+                            }
+                            
+                            showTempMessage('Position actuelle utilisée avec succès!', 'success');
+                        })
+                        .catch(error => {
+                            const pointData = {
+                                lat: lat,
+                                lon: lon,
+                                display_name: `Position actuelle (${lat.toFixed(6)}, ${lon.toFixed(6)})`
+                            };
+                            
+                            if (currentMode === 'route') {
+                                if (currentClickMode === 'start') {
+                                    setPoint('start', pointData);
+                                } else {
+                                    setPoint('end', pointData);
+                                }
+                            } else if (currentMode === 'distance') {
+                                if (currentClickMode === 'start') {
+                                    setPoint('dist-start', pointData);
+                                } else {
+                                    setPoint('dist-end', pointData);
+                                }
+                            } else if (currentMode === 'address') {
+                                setPoint('address', pointData);
+                            }
+                            
+                            showTempMessage('Position actuelle utilisée (adresse non disponible)', 'warning');
+                        });
+                },
+                function(error) {
+                    let errorMessage = 'Impossible d\'obtenir la position actuelle: ';
+                    switch(error.code) {
+                        case error.PERMISSION_DENIED: 
+                            errorMessage += 'Accès refusé'; 
+                            break;
+                        case error.POSITION_UNAVAILABLE: 
+                            errorMessage += 'Position indisponible'; 
+                            break;
+                        case error.TIMEOUT: 
+                            errorMessage += 'Temps écoulé'; 
+                            break;
+                        default: 
+                            errorMessage += 'Erreur inconnue'; 
+                            break;
+                    }
+                    showTempMessage(errorMessage, 'error');
+                },
+                {
+                    enableHighAccuracy: true,
+                    timeout: 15000,
+                    maximumAge: 0
+                }
+            );
+        }
+
+        // [Les autres fonctions restent identiques...]
+        function calculateRoute() {
+            if (!startPoint || !endPoint) { 
+                showTempMessage('Veuillez définir un point de départ et d\'arrivée.', 'error');
+                return; 
+            }
+            
+            const transportMode = document.getElementById('transport-mode').value;
+            const resultsDiv = document.getElementById('route-results');
+            resultsDiv.innerHTML = '<p><i class="fas fa-spinner fa-spin"></i> Calcul en cours...</p>';
+            
+            const distanceAsTheCrowFlies = map.distance(
+                L.latLng(startPoint.coords), 
+                L.latLng(endPoint.coords)
+            );
+            
+            if (routingControl) {
+                map.removeControl(routingControl);
+            }
+            
+            routingControl = L.Routing.control({
+                waypoints: [
+                    L.latLng(startPoint.coords[0], startPoint.coords[1]),
+                    L.latLng(endPoint.coords[0], endPoint.coords[1])
+                ],
+                router: L.Routing.osrmv1({
+                    serviceUrl: 'https://router.project-osrm.org/route/v1',
+                    profile: transportMode
+                }),
+                routeWhileDragging: false,
+                showAlternatives: true,
+                lineOptions: {
+                    styles: [
+                        {color: 'blue', opacity: 0.7, weight: 5},
+                        {color: 'red', opacity: 0.7, weight: 5, dashArray: '10,10'}
+                    ]
+                },
+                altLineOptions: {
+                    styles: [
+                        {color: 'grey', opacity: 0.7, weight: 3}
+                    ]
+                },
+                createMarker: function(i, waypoint, n) {
+                    let markerClass = 'custom-marker';
+                    if (i === 0) markerClass += ' start-marker';
+                    if (i === n-1) markerClass += ' end-marker';
+                    
+                    const customIcon = L.divIcon({
+                        className: markerClass,
+                        iconSize: [20, 20]
+                    });
+                    
+                    return L.marker(waypoint.latLng, {icon: customIcon});
+                }
+            }).addTo(map);
+            
+            routingControl.on('routesfound', function(e) {
+                const routes = e.routes;
+                let resultsHTML = `
+                    <h4><i class="fas fa-crow"></i> Distance à vol d'oiseau: ${(distanceAsTheCrowFlies / 1000).toFixed(2)} km</h4>
+                    <p><strong>Mode de transport:</strong> ${getTransportModeName(transportMode)}</p>
+                `;
+                
+                routes.forEach((route, index) => {
+                    const isMainRoute = index === 0;
+                    const distance = (route.summary.totalDistance / 1000).toFixed(2);
+                    const duration = formatDuration(route.summary.totalTime);
+                    
+                    resultsHTML += `
+                        <div class="route-option ${isMainRoute ? 'active' : ''}" onclick="selectRoute(${index})">
+                            <div class="route-summary">
+                                <span><strong>Itinéraire ${index + 1}</strong></span>
+                                <span>${distance} km</span>
+                            </div>
+                            <div class="route-details">
+                                <span>Durée: ${duration}</span>
+                                ${isMainRoute ? '<span style="color: var(--primary-color);">(Recommandé)</span>' : ''}
+                            </div>
+                        </div>
+                    `;
+                });
+                
+                resultsDiv.innerHTML = resultsHTML;
+                showTempMessage('Itinéraire calculé avec succès!', 'success');
+            });
+            
+            routingControl.on('routingerror', function(e) {
+                resultsDiv.innerHTML = '<p style="color: #F44336;">Erreur lors du calcul de l\'itinéraire. Veuillez réessayer.</p>';
+                showTempMessage('Erreur lors du calcul de l\'itinéraire', 'error');
+            });
+        }
+        
+        function selectRoute(routeIndex) {
+            if (routingControl) {
+                document.querySelectorAll('.route-option').forEach((option, index) => {
+                    if (index === routeIndex) {
+                        option.classList.add('active');
+                    } else {
+                        option.classList.remove('active');
+                    }
+                });
+                
+                routingControl.getPlan().setWaypoints(routingControl.getPlan().getWaypoints());
+                routingControl.route();
+                
+                showTempMessage(`Itinéraire ${routeIndex + 1} sélectionné`, 'info');
+            }
+        }
+        
+        function getTransportModeName(mode) {
+            switch(mode) {
+                case 'driving': return 'Voiture';
+                case 'walking': return 'À pied';
+                case 'cycling': return 'Vélo';
+                default: return mode;
+            }
+        }
+        
+        function updateAddressInfo() {
+            const infoDiv = document.getElementById('address-info');
+            if (!addressPoint) { 
+                infoDiv.innerHTML = ''; 
+                return; 
+            }
+            infoDiv.innerHTML = `
+                <h4><i class="fas fa-info-circle"></i> Informations sur l'adresse</h4>
+                <p><strong>Nom:</strong> ${addressPoint.name}</p>
+                <p><strong>Latitude:</strong> ${addressPoint.coords[0]}</p>
+                <p><strong>Longitude:</strong> ${addressPoint.coords[1]}</p>
+            `;
+        }
+
+        function calculateDistance() {
+            if (!distStartPoint || !distEndPoint) { 
+                showTempMessage('Veuillez définir les points A et B.', 'error');
+                return; 
+            }
+            const distance = map.distance(L.latLng(distStartPoint.coords), L.latLng(distEndPoint.coords));
+            const resultDiv = document.getElementById('distance-result');
+            resultDiv.innerHTML = `
+                <h4><i class="fas fa-ruler-combined"></i> Résultat de la distance</h4>
+                <p><strong>Distance à vol d'oiseau:</strong> ${(distance / 1000).toFixed(2)} km</p>
+            `;
+            if (distanceLine) map.removeLayer(distanceLine);
+            distanceLine = L.polyline([distStartPoint.coords, distEndPoint.coords], {color: 'red', weight: 4, opacity: 0.7}).addTo(map);
+            map.fitBounds(distanceLine.getBounds());
+            showTempMessage('Distance calculée avec succès!', 'success');
+        }
+
+        function getPlaceInfo(latlng) {
+            const infoPanel = document.getElementById('info-panel');
+            infoPanel.style.display = 'block';
+            infoPanel.innerHTML = '<p><i class="fas fa-spinner fa-spin"></i> Recherche d\'informations...</p>';
+            
+            if (currentPlaceInfoMarker) {
+                map.removeLayer(currentPlaceInfoMarker);
+            }
+            
+            const tempMarker = L.marker(latlng, {
+                icon: L.divIcon({
+                    className: 'custom-marker',
+                    html: '<div style="background-color: #FF9800; width: 20px; height: 20px; border-radius: 50%; border: 3px solid white; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);"></div>',
+                    iconSize: [20, 20]
+                })
+            }).addTo(map);
+            
+            fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${latlng.lat}&lon=${latlng.lng}&addressdetails=1`)
+                .then(response => response.json())
+                .then(data => {
+                    map.removeLayer(tempMarker);
+                    
+                    if (data && data.display_name) {
+                        let addressDetails = `<p><strong><i class="fas fa-map-marker-alt"></i> Adresse:</strong> ${escapeHtml(data.display_name)}</p>`;
+                        
+                        if (data.address) {
+                            addressDetails += `<p><strong><i class="fas fa-tag"></i> Type de lieu:</strong> ${escapeHtml(data.type || 'Non spécifié')}</p>`;
+                            
+                            const details = [];
+                            if(data.address.amenity) details.push(`<strong>Lieu:</strong> ${escapeHtml(data.address.amenity)}`);
+                            if(data.address.shop) details.push(`<strong>Magasin:</strong> ${escapeHtml(data.address.shop)}`);
+                            if(data.address.tourism) details.push(`<strong>Tourisme:</strong> ${escapeHtml(data.address.tourism)}`);
+                            if(data.address.building) details.push(`<strong>Bâtiment:</strong> ${escapeHtml(data.address.building)}`);
+                            if(data.address.road) details.push(`<strong>Rue:</strong> ${escapeHtml(data.address.road)}`);
+                            if(data.address.city || data.address.town || data.address.village) {
+                                details.push(`<strong>Ville:</strong> ${escapeHtml(data.address.city || data.address.town || data.address.village)}`);
+                            }
+                            if(data.address.postcode) details.push(`<strong>Code postal:</strong> ${escapeHtml(data.address.postcode)}`);
+                            if(data.address.country) details.push(`<strong>Pays:</strong> ${escapeHtml(data.address.country)}`);
+                            
+                            if (details.length > 0) {
+                                addressDetails += '<div style="margin-top: 10px; padding: 10px; background: rgba(255,255,255,0.05); border-radius: 5px;">';
+                                addressDetails += details.join('<br>');
+                                addressDetails += '</div>';
+                            }
+                        }
+                        
+                        addressDetails += `<p style="margin-top: 15px; font-size: 0.9em; color: #ccc;">
+                            <i class="fas fa-info-circle"></i> Coordonnées: ${latlng.lat.toFixed(6)}, ${latlng.lng.toFixed(6)}
+                        </p>`;
+                        
+                        infoPanel.innerHTML = `
+                            <h4><i class="fas fa-info-circle"></i> Informations sur le lieu</h4>
+                            ${addressDetails}
+                            <button onclick="addThisPlaceToAddress()" style="margin-top: 10px; padding: 8px 15px; background: var(--primary-color); border: none; border-radius: 5px; color: white; cursor: pointer;">
+                                <i class="fas fa-plus"></i> Utiliser cette adresse
+                            </button>
+                        `;
+                        
+                        currentPlaceInfoMarker = L.marker(latlng, {
+                            icon: L.divIcon({
+                                className: 'custom-marker',
+                                html: '<div style="background-color: #FF9800; width: 20px; height: 20px; border-radius: 50%; border: 3px solid white; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);"></div>',
+                                iconSize: [20, 20]
+                            })
+                        }).addTo(map)
+                        .bindPopup(`
+                            <div style="text-align: center;">
+                                <strong>${escapeHtml(data.display_name)}</strong><br>
+                                <small>${escapeHtml(data.type || 'Lieu')}</small>
+                            </div>
+                        `)
+                        .openPopup();
+                            
+                        map.setView(latlng, 15, { animate: true, duration: 1 });
+                        
+                        showTempMessage('Informations du lieu chargées avec succès!', 'success');
+                    } else {
+                        infoPanel.innerHTML = `
+                            <h4><i class="fas fa-info-circle"></i> Informations sur le lieu</h4>
+                            <p>Aucune information détaillée trouvée à cet endroit.</p>
+                            <p><strong>Coordonnées:</strong> ${latlng.lat.toFixed(5)}, ${latlng.lng.toFixed(5)}</p>
+                            <button onclick="addThisPlaceToAddress()" style="margin-top: 10px; padding: 8px 15px; background: var(--primary-color); border: none; border-radius: 5px; color: white; cursor: pointer;">
+                                <i class="fas fa-plus"></i> Utiliser ces coordonnées
+                            </button>
+                        `;
+                    }
+                })
+                .catch(error => {
+                    console.error('Erreur de récupération des informations du lieu:', error);
+                    infoPanel.innerHTML = `
+                        <h4><i class="fas fa-exclamation-triangle"></i> Erreur</h4>
+                        <p>Une erreur est survenue lors de la recherche des informations.</p>
+                        <p><strong>Coordonnées:</strong> ${latlng.lat.toFixed(5)}, ${latlng.lng.toFixed(5)}</p>
+                    `;
+                    showTempMessage('Erreur lors de la recherche des informations', 'error');
+                });
+        }
+
+        function addThisPlaceToAddress() {
+            if (currentPlaceInfoMarker) {
+                const latlng = currentPlaceInfoMarker.getLatLng();
+                const pointData = {
+                    lat: latlng.lat,
+                    lon: latlng.lng,
+                    display_name: `Lat: ${latlng.lat.toFixed(5)}, Lon: ${latlng.lng.toFixed(5)}`
+                };
+                setPoint('address', pointData);
+                switchMode('address');
+                showTempMessage('Lieu ajouté aux adresses!', 'success');
+            }
+        }
+        
+        function formatDuration(seconds) {
+            const hours = Math.floor(seconds / 3600);
+            const minutes = Math.floor((seconds % 3600) / 60);
+            return hours > 0 ? `${hours} h ${minutes} min` : `${minutes} min`;
+        }
+        
+        function clearAll() {
+            const markers = [startMarker, endMarker, addressMarker, distStartMarker, distEndMarker, currentPlaceInfoMarker];
+            const layers = [routeLayer, distanceLine];
+            markers.forEach(m => { if(m) map.removeLayer(m); });
+            layers.forEach(l => { if(l) map.removeLayer(l); });
+            
+            clearTempMarkers();
+            
+            if (routingControl) {
+                map.removeControl(routingControl);
+                routingControl = null;
+            }
+            
+            startMarker = null; endMarker = null; addressMarker = null; 
+            distStartMarker = null; distEndMarker = null; currentPlaceInfoMarker = null;
+            routeLayer = null; distanceLine = null;
+            startPoint = null; endPoint = null; addressPoint = null; 
+            distStartPoint = null; distEndPoint = null;
+            
+            const inputs = ['start-input', 'end-input', 'address-single-input', 'dist-start-input', 'dist-end-input'];
+            inputs.forEach(id => document.getElementById(id).value = '');
+            const results = ['route-results', 'address-info', 'distance-result'];
+            results.forEach(id => document.getElementById(id).innerHTML = '');
+            document.getElementById('info-panel').style.display = 'none';
+            document.getElementById('global-search').value = '';
+            
+            showTempMessage('Carte nettoyée avec succès!', 'info');
+        }
+
+        document.addEventListener('DOMContentLoaded', function() {
+            map = L.map('map').setView([48.8566, 2.3522], 12);
+
+            const osmStandard = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' });
+            const satellite = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: '© Esri' });
+            
+            const stamenBoundaries = L.tileLayer('https://stamen-tiles-{s}.a.ssl.fastly.net/toner-lines/{z}/{x}/{y}.png', {
+                maxZoom: 19, attribution: '© Stamen Design', subdomains: 'abcd', pane: 'overlayPane'
+            });
+            const osmLabels = L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager_only_labels/{z}/{x}/{y}{r}.png', {
+                maxZoom: 19, attribution: '© OpenStreetMap contributors © CARTO', subdomains: 'abcd', pane: 'overlayPane'
+            });
+            
+            const topoMap = L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', { maxZoom: 17, attribution: 'Map data: © OpenStreetMap contributors, SRTM | Map style: © OpenTopoMap' });
+            const darkMap = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', { attribution: '© OpenStreetMap contributors © CARTO', subdomains: 'abcd' });
+            const watercolorMap = L.tileLayer('https://stamen-tiles-{s}.a.ssl.fastly.net/watercolor/{z}/{x}/{y}.jpg', {
+                maxZoom: 19, attribution: '© Stamen Design', subdomains: 'abcd'
+            });
+            
+            const satelliteEnhanced = L.layerGroup([satellite, stamenBoundaries, osmLabels]);
+            const planDetailed = L.layerGroup([osmStandard, stamenBoundaries, osmLabels]);
+            const topoDetailed = L.layerGroup([topoMap, osmLabels]);
+            
+            L.control.layers(
+                {
+                    "Satellite Plus": satelliteEnhanced,
+                    "Plan Détaillé": planDetailed,
+                    "Topographique": topoDetailed,
+                    "Sombre": darkMap,
+                    "Aquarelle": watercolorMap
+                },
+                {
+                    "Limites": stamenBoundaries,
+                    "Noms": osmLabels
+                },
+                { position: 'topright' }
+            ).addTo(map);
+            
+            satelliteEnhanced.addTo(map);
+
+            setupAutocomplete('start-input', 'start-suggestions', (data) => setPoint('start', data));
+            setupAutocomplete('end-input', 'end-suggestions', (data) => setPoint('end', data));
+            setupAutocomplete('address-single-input', 'address-suggestions', (data) => setPoint('address', data));
+            setupAutocomplete('dist-start-input', 'dist-start-suggestions', (data) => setPoint('dist-start', data));
+            setupAutocomplete('dist-end-input', 'dist-end-suggestions', (data) => setPoint('dist-end', data));
+            setupAutocomplete('global-search', 'global-suggestions', (data) => handleGlobalSearch(data));
+            
+            map.on('click', onMapClick);
+            
+            document.querySelectorAll('input[name="clickMode"]').forEach(radio => {
+                radio.addEventListener('change', (e) => { currentClickMode = e.target.value; });
+            });
+        });
+    </script>
+</body>
+</html>
